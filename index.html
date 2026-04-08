@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام إدارة التحميل والجرد</title>
+  <style>
+    body { font-family: Arial; padding: 20px; background: #f5f5f5; }
+    input, button { padding: 10px; margin: 5px; width: 100%; }
+    .card { background: white; padding: 10px; margin: 10px 0; border-radius: 10px; }
+    .tabs button { width: 32%; }
+    .active { font-weight: bold; }
+    .status { padding: 5px; border-radius: 6px; color: white; font-size: 12px; display: inline-block; }
+    .not_started { background: gray; }
+    .in_progress { background: orange; }
+    .completed { background: green; }
+  </style>
+</head>
+<body>
+
+<h2>نظام إدارة التحميل والجرد</h2>
+
+<div id="app"></div>
+
+<script>
+let sessions = JSON.parse(localStorage.getItem('sessions') || '[]');
+let currentSession = null;
+let tab = 'inventory';
+let input = { item: '', qty: '' };
+
+function save() {
+  localStorage.setItem('sessions', JSON.stringify(sessions));
+}
+
+function getStatus(session) {
+  const hasInventory = session.items.some(i => i.counted > 0);
+
+  if (!hasInventory) return 'not_started';
+
+  // التقييم ليس شرط للميدان
+  const allCounted = session.items.every(i => i.counted >= 0);
+
+  if (hasInventory && !allCounted) return 'in_progress';
+
+  return 'completed';
+}
+
+function sortSessions() {
+  const order = { in_progress: 1, not_started: 2, completed: 3 };
+  sessions.sort((a, b) => order[getStatus(a)] - order[getStatus(b)]);
+}
+
+function createSession() {
+  const name = prompt('اسم الجلسة / السيارة');
+  if (!name) return;
+  const newSession = { id: Date.now(), name, items: [] };
+  sessions.push(newSession);
+  currentSession = newSession;
+  save();
+  render();
+}
+
+function addItem(field) {
+  if (!input.item || !input.qty) return;
+
+  let items = currentSession.items;
+  let index = items.findIndex(i => i.item === input.item);
+
+  if (index === -1) {
+    items.push({ item: input.item, loaded: 0, counted: 0, delivered: 0, loadingStatus: '', deliveryStatus: '' });
+    index = items.length - 1;
+  }
+
+  items[index][field] += Number(input.qty);
+
+  if (items[index].loaded > 0) {
+    items[index].loadingStatus = 'تم التحميل';
+  }
+
+  const l = items[index].loaded;
+  const d = items[index].delivered;
+
+  if (d === 0 && l > 0) items[index].deliveryStatus = 'لم يتم التسليم';
+  else if (d === l) items[index].deliveryStatus = 'مطابق';
+  else if (d < l) items[index].deliveryStatus = 'نقص';
+  else items[index].deliveryStatus = 'زيادة';
+
+  input = { item: '', qty: '' };
+  save();
+  render();
+}
+
+function render() {
+  sortSessions();
+
+  const app = document.getElementById('app');
+
+  if (!currentSession) {
+    app.innerHTML = `
+      <button onclick="createSession()">+ جلسة تحميل</button>
+      ${sessions.map(s => {
+        const status = getStatus(s);
+        return `
+        <div class="card" onclick="openSession(${s.id})">
+          <b>${s.name}</b><br>
+          <span class="status ${status}">${status}</span>
+        </div>`;
+      }).join('')}
+    `;
+    return;
+  }
+
+  app.innerHTML = `
+    <button onclick="back()">رجوع</button>
+    <h3>${currentSession.name}</h3>
+
+    <div class="tabs">
+      <button onclick="setTab('inventory')" class="${tab==='inventory'?'active':''}">الجرد</button>
+      <button onclick="setTab('loading')" class="${tab==='loading'?'active':''}">التحميل</button>
+      <button onclick="setTab('evaluation')" class="${tab==='evaluation'?'active':''}">التقييم (مكتبي)</button>
+    </div>
+
+    <input placeholder="الصنف" value="${input.item}" oninput="input.item=this.value" />
+    <input placeholder="الكمية" type="number" value="${input.qty}" oninput="input.qty=this.value" />
+
+    ${tab==='inventory' ? '<button onclick="addItem(\'counted\')">إضافة جرد</button>' : ''}
+    ${tab==='loading' ? '<button onclick="addItem(\'loaded\')">إضافة تحميل</button>' : ''}
+    ${tab==='evaluation' ? '<button onclick="addItem(\'delivered\')">إضافة تسليم</button>' : ''}
+
+    <div class="card">
+      <table border="1" width="100%">
+        <tr>
+          <th>الصنف</th>
+          <th>حالة التحميل</th>
+          <th>حالة التسليم</th>
+        </tr>
+        ${currentSession.items.map(i => `
+          <tr>
+            <td>${i.item}</td>
+            <td>${i.loadingStatus}</td>
+            <td>${i.deliveryStatus}</td>
+          </tr>
+        `).join('')}
+      </table>
+    </div>
+  `;
+}
+
+function openSession(id) {
+  currentSession = sessions.find(s => s.id === id);
+  render();
+}
+
+function back() {
+  currentSession = null;
+  render();
+}
+
+function setTab(t) {
+  tab = t;
+  render();
+}
+
+render();
+</script>
+
+</body>
+</html>
